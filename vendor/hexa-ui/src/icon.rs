@@ -46,6 +46,12 @@ fn sign(app: &App, u: f32, v: f32) -> bool {
             let (p, q) = ((u - x).abs(), (v - y).abs());
             p < 0.235 && p * 0.5 + q * 0.866 < 0.235
         }),
+        // Three blocks and a place for the next one.
+        "HexaMaker" => {
+            let block = |x: f32, y: f32| (u - x).abs() < 0.19 && (v - y).abs() < 0.19;
+            let (x, y) = ((u - 0.24).abs(), (v + 0.24).abs());
+            block(-0.24, -0.24) || block(-0.24, 0.24) || block(0.24, 0.24) || (x < 0.055 && y < 0.19) || (y < 0.055 && x < 0.19)
+        }
         "HexaMusic" => {
             let i = (u + 0.55) / 0.22;
             (0.0..5.0).contains(&i) && i.fract() < 0.58 && q < [0.2, 0.42, 0.55, 0.32, 0.16][i as usize]

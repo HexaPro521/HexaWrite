@@ -32,6 +32,8 @@ pub const GAMES: App = app("HexaGames", "", &[], [0x67E8F9, 0xC026D3, 0xE879F9, 
 pub const GRID: App = app("HexaGrid", "hexagrid", &["hexa"], [0x9BDB2F, 0x15803D, 0x4ADE80, 0x15733A]);
 /// Starts the others. Silver, so that their colours stand out.
 pub const HUB: App = app("HexaHub", "", &[], [0xD4D4D8, 0x3F3F46, 0xD4D4D8, 0x52525B]);
+/// Makes apps out of buttons, texts and a little code.
+pub const MAKER: App = app("HexaMaker", "hexamaker", &[], [0x86EFAC, 0x3730A3, 0x86EFAC, 0x3730A3]);
 pub const MUSIC: App = app("HexaMusic", "hexamusic", &["hexa"], [0xF98BC5, 0xBE185D, 0xF472B6, 0xB3165A]);
 pub const NOTES: App = app("HexaNotes", "hexanotes", &[], [0xFAC02E, 0xB45309, 0xFBBF24, 0x8A5300]);
 pub const PHOTO: App = app("HexaPhoto", "hexaphoto", &["hexa"], [0x4CCBF8, 0x0369A1, 0x38BDF8, 0x03619A]);
@@ -56,7 +58,7 @@ pub const WRITE: App = app("HexaWrite", "hexawrite", &[], [0xF2D3B3, 0x7A3E1D, 0
 /// Not built from this look, but HexaHub shows it next to the others.
 pub const AI: App = app("HexaAI", "", &[], [0x8FE3FF, 0x2446B8, 0x6AA8FF, 0x2446B8]);
 
-pub const ALL: [&App; 17] = [&CAD, &FORMS, &GAMES, &GRID, &HUB, &MUSIC, &NOTES, &PDF, &PHOTO, &PLAY, &SIM, &SLIDES, &TV, &TYPES, &VIDEO, &VIEW, &WRITE];
+pub const ALL: [&App; 18] = [&CAD, &FORMS, &GAMES, &GRID, &HUB, &MAKER, &MUSIC, &NOTES, &PDF, &PHOTO, &PLAY, &SIM, &SLIDES, &TV, &TYPES, &VIDEO, &VIEW, &WRITE];
 
 impl App {
     /// Whether an extension names the app's own kind of file, in its current or an earlier form.
