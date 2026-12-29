@@ -1,0 +1,3 @@
+Arimo, Tinos and Cousine: Digitized data copyright (c) 2010-2012 Google Corporation. Designed by Steve Matteson.
+Licensed under the Apache License, Version 2.0 (LICENSE.txt). Changed for HexaWrite: only Latin, Greek and Cyrillic
+letters, punctuation and signs were kept, and the hints for small screens were removed.

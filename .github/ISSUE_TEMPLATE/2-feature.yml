@@ -1,0 +1,16 @@
+name: Feature
+description: An idea for something new
+title: "Feature: "
+labels: ["feature"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should HexaWrite be able to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would you use it for?
+      description: This helps to build it the right way.

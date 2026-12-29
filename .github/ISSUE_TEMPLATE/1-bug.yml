@@ -1,0 +1,29 @@
+name: Bug
+description: Something does not work as it should
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read this. Leave out passwords, private links (also to channel lists) and private files.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What did you do, what happened, and what did you expect? You can drop a picture here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of HexaWrite
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Where do you use it?
+      options: [Windows, Android phone or tablet, Android TV, Linux, macOS, Browser, iPhone or iPad]
+    validations:
+      required: true

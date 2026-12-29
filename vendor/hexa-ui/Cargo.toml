@@ -1,0 +1,10 @@
+[package]
+name = "hexa-ui"
+version = "1.0.0"
+edition = "2024"
+description = "The look and the shared methods of all Hexa apps"
+publish = false
+
+# Change this crate in Software/Shared, then run Shared/sync.ps1. The copies in vendor/ are replaced.
+[dependencies]
+egui = { version = "0.38", default-features = false }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-hexagrid">
+    <comment>HexaGrid workbook</comment>
+    <icon name="hexagrid"/>
+    <glob pattern="*.hexagrid"/>
+  </mime-type>
+</mime-info>

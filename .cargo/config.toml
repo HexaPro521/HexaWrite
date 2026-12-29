@@ -1,0 +1,7 @@
+# Deeply nested calculations need more stack than the 1 MB that browsers' programs get.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=8388608"]
+
+# The program must run without the Visual C++ runtime.
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

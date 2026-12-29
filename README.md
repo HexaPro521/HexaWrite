@@ -1,0 +1,39 @@
+# HexaWrite
+
+A word processor for Windows, Linux, Android and the browser, written in Rust: letters, reports and everything else made of text.
+
+    cargo build --release          # target/release/hexawrite
+    hexawrite letter.hexawrite
+
+## What it does
+
+- **Text**: title, headings, quotes and code; fonts, sizes, colours, marker, raised and lowered letters; left, centred,
+  right and justified; lists with points and numbers in several levels.
+- **Pages**: exactly as they will be printed, in A4, Letter and other sizes, with text and numbers above and below.
+  On a phone the text is one column as wide as the screen.
+- **Pictures, tables, links**: change a picture or a column by dragging. Tab walks through a table and adds rows.
+- **Contents**: the headings on the left lead to their place, and become the chapters of a PDF.
+- **Find and replace**, count of words, four templates, dark paper for the evening.
+- **Files**: its own `.hexawrite`. Opens Word files (`.docx`) and plain text; makes Word files, PDFs and plain text.
+  Undo for 300 steps; unsaved work is stored every 15 seconds and offered after a crash.
+
+Press F1 for the mouse and keys. Files never leave the computer.
+
+## Limits
+
+- Word files are opened as a copy. Footnotes, comments, text boxes, drawings, columns and tracked changes are left out;
+  all pages get the size and edges of the last part. Old `.doc` files cannot be read.
+- It has three fonts, as wide as Arial, Times New Roman and Courier New. Others keep their name in the file and are shown
+  with one of these. Their letters are Latin, Greek and Cyrillic. The screen borrows others from the system, but they are
+  missing in a PDF, and HexaWrite says so.
+- Arabic, Hebrew and other scripts from right to left are not laid out correctly.
+- No spelling check, footnotes or comments yet.
+
+## Tests
+
+    cargo test
+
+## Licence
+
+0BSD, see `LICENSE`: use, change, share and sell it freely. The fonts Arimo, Tinos and Cousine are under the Apache
+License 2.0 (`assets/fonts`). `THIRD-PARTY.txt` lists the libraries.

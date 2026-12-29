@@ -1,0 +1,24 @@
+name: Update
+description: Something is out of date, or a new version causes trouble
+title: "Update: "
+labels: ["update"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it about?
+      options: [Installing a new version does not work, Something got worse with a new version, Something in the app is out of date, A download is missing]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what should be updated?
+      description: Everybody can read this. Leave out passwords and private links.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Old and new version of HexaWrite
+      placeholder: "0.1.0 to 0.2.0"
