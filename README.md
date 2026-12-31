@@ -12,7 +12,8 @@ A word processor for Windows, Linux, Android and the browser, written in Rust: l
 - **Pages**: exactly as they will be printed, in A4, Letter and other sizes, with text and numbers above and below.
   On a phone the text is one column as wide as the screen.
 - **Pictures, tables, links**: change a picture or a column by dragging. Tab walks through a table and adds rows.
-- **Contents**: the headings on the left lead to their place, and become the chapters of a PDF.
+- **Contents**: the headings on the left lead to their place, and become the chapters of a PDF. **Insert > Contents** makes a
+  list of them with the numbers of their pages, which is renewed when you export.
 - **Find and replace**, count of words, four templates, dark paper for the evening.
 - **Files**: its own `.hexawrite`. Opens Word files (`.docx`) and plain text; makes Word files, PDFs and plain text.
   Undo for 300 steps; unsaved work is stored every 15 seconds and offered after a crash.

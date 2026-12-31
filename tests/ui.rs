@@ -218,6 +218,48 @@ fn find_and_replace() {
 }
 
 #[test]
+fn contents_with_pages() {
+    let mut h = start();
+    let a = app(&mut h);
+    let mut d = hexawrite::model::Document::from_text("My book\nFirst part\nwords\nDetails\nwords\nSecond part\nwords");
+    use hexawrite::model::Kind;
+    for (i, k) in [(0, Kind::Title), (1, Kind::Head1), (3, Kind::Head2), (5, Kind::Head1)] {
+        std::sync::Arc::make_mut(&mut d.paras[i]).kind = k;
+    }
+    std::sync::Arc::make_mut(&mut d.paras[5]).fresh = true;
+    a.set(d, None);
+    a.go_to(Pos::new(0, 7), false);
+    a.contents();
+    let text = |a: &App| a.doc.paras.iter().filter(|p| p.contents).map(|p| p.text()).collect::<Vec<_>>();
+    assert_eq!(text(a), ["Contents", "First part\t1", "Details\t1", "Second part\t2"]);
+    assert_eq!((a.doc.paras[1].text().as_str(), a.cur), ("Contents", Pos::new(5, 0)));
+    // All numbers end at the right edge.
+    let room = a.doc.page.w - a.doc.page.left - a.doc.page.right;
+    let l = a.layout().clone();
+    for i in 2..5 {
+        let line = &l.blocks[i].lines[0];
+        assert!(l.blocks[i].lines.len() == 1 && (line.xs.last().unwrap() - room).abs() < 0.1, "{i}");
+        assert!(line.pieces.iter().any(|p| p.text.starts_with("....")));
+    }
+    h.run_steps(3);
+    shot(&mut h, "contents");
+    // A new page in front changes the number when the text is given away, and the cursor stays in its text.
+    let a = app(&mut h);
+    a.go_to(Pos::new(8, 0), false);
+    std::sync::Arc::make_mut(&mut a.doc.paras[5]).fresh = true;
+    let f = dir().join("contents.docx");
+    a.export_to(hexawrite::ui::app::Export::Word, &f);
+    assert_eq!(text(a), ["Contents", "First part\t2", "Details\t2", "Second part\t3"]);
+    assert_eq!(a.cur, Pos::new(8, 0));
+    let b = hexawrite::docx::read(&std::fs::read(&f).unwrap()).unwrap();
+    assert_eq!(b.paras.iter().map(|p| p.contents).collect::<Vec<_>>(), a.doc.paras.iter().map(|p| p.contents).collect::<Vec<_>>());
+    // Renewed, there is still only one; undone, none.
+    a.contents();
+    assert_eq!(text(a).len(), 4);
+    for _ in 0..3 { a.undo(true) }
+    assert!(text(a).is_empty());
+}
+#[test]
 fn dialogs_and_files() {
     let mut h = start();
     app(&mut h).go(Next::Sample(1));

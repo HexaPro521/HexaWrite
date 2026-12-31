@@ -154,6 +154,9 @@ pub struct Para {
     pub after: Option<f32>,
     /// Starts on a new page.
     pub fresh: bool,
+    /// Belongs to the table of contents. Its last tab leads with dots to the right edge.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub contents: bool,
     /// A picture instead of text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<Shown>,
@@ -163,7 +166,7 @@ pub struct Para {
 pub const LINE: f32 = 1.15;
 impl Default for Para {
     fn default() -> Self {
-        Para { runs: vec![Run::default()], kind: Kind::Text, align: Align::Left, list: List::None, level: 0, line: LINE, before: None, after: None, fresh: false, picture: None, cell: None }
+        Para { runs: vec![Run::default()], kind: Kind::Text, align: Align::Left, list: List::None, level: 0, line: LINE, before: None, after: None, fresh: false, contents: false, picture: None, cell: None }
     }
 }
 impl Para {

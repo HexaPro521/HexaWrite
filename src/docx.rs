@@ -176,6 +176,9 @@ impl Out {
             let id = if p.list == List::Bullet { 1 } else { self.numbers.max(1) + 1 };
             let _ = write!(o, r#"<w:numPr><w:ilvl w:val="{}"/><w:numId w:val="{id}"/></w:numPr>"#, p.level);
         }
+        if p.contents {
+            let _ = write!(o, r#"<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{}"/></w:tabs>"#, tw(d.page.w - d.page.left - d.page.right));
+        }
         let m = p.kind.manner(d.size);
         let close = p.list != List::None && p.after.is_none() && d.paras.get(i + 1).is_some_and(|n| n.list != List::None);
         let after = if close { 2.0 } else { p.after.unwrap_or(m.after) };
@@ -441,6 +444,8 @@ struct Pp {
     align: Option<Align>,
     num: Option<(String, u8)>,
     fresh: Option<bool>,
+    /// A tab that leads with dots to the right, as contents have.
+    dots: Option<bool>,
 }
 #[derive(Clone, Default)]
 struct Named {
@@ -470,7 +475,7 @@ fn over(a: &mut Rp, b: &Rp) {
 }
 fn over_p(a: &mut Pp, b: &Pp) {
     macro_rules! take { ($($f:ident),*) => { $(if b.$f.is_some() { a.$f = b.$f.clone(); })* } }
-    take!(before, after, line, left, align, num, fresh);
+    take!(before, after, line, left, align, num, fresh, dots);
 }
 
 impl Reader {
@@ -524,6 +529,7 @@ impl Reader {
             }),
             num: child(&n, "numPr").map(|p| (val(&p, "numId").unwrap_or("0").to_string(), val(&p, "ilvl").and_then(|v| v.parse().ok()).unwrap_or(0u8).min(8))),
             fresh: switch(&n, "pageBreakBefore"),
+            dots: child(&n, "tabs").map(|t| t.children().any(|t| matches!(attr(&t, "val"), Some("right" | "end")) && attr(&t, "leader") == Some("dot"))),
         }
     }
     /// All that a style says, with the styles it is based on, and its kind.
@@ -618,6 +624,7 @@ impl Reader {
             before: pp.before.map(|v| v.clamp(0.0, 1000.0)).or(Some(0.0)).filter(|v| !near(*v, m.before)),
             after: pp.after.map(|v| v.clamp(0.0, 1000.0)).or(Some(0.0)).filter(|v| !near(*v, m.after)),
             fresh: pp.fresh == Some(true) && cell.is_none(),
+            contents: pp.dots == Some(true) && cell.is_none(),
             cell,
             ..Default::default()
         };

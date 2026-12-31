@@ -90,6 +90,10 @@ pub fn menu(app: &mut App, ui: &mut Ui) {
             if item(ui, true, "Page break", "Ctrl+Enter") {
                 app.page_break();
             }
+            let old = app.has_contents();
+            if item(ui, true, if old { "Renew the contents" } else { "Contents" }, "") {
+                app.contents();
+            }
             if item(ui, true, "Date", "") {
                 let t = today();
                 app.write(&t);

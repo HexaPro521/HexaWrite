@@ -138,6 +138,40 @@ pub fn split(d: &mut Document, pos: Pos) -> Pos {
     Pos::new(pos.para + 1, 0)
 }
 
+/// Makes the table of contents, or makes it anew where it is. `at`: the paragraph it goes in front of.
+/// Without headings, only an old one is taken away. Returns the paragraph behind it.
+pub fn contents(d: &mut Document, at: usize) -> usize {
+    let old = d.paras.iter().position(|p| p.contents);
+    let fresh = old.is_some_and(|i| d.paras[i].fresh);
+    d.paras.retain(|p| !p.contents);
+    let at = old.unwrap_or(at).min(d.paras.len());
+    let heads = |d: &Document| d.paras.iter().enumerate().filter(|(_, p)| !p.contents && !p.is_empty()).filter_map(|(i, p)| Some((i, p.kind.level()?, p.text()))).collect::<Vec<_>>();
+    let all = heads(d);
+    let mut end = at;
+    if !all.is_empty() {
+        let mut title = Para { contents: true, fresh, after: Some(6.0), ..Para::new("Contents") };
+        (title.runs[0].style.bold, title.runs[0].style.size) = (Some(true), Some((d.size * 1.3).round()));
+        let line = |level: usize| Para { contents: true, level: level.saturating_sub(1) as u8, after: Some(2.0), ..Default::default() };
+        end += all.len() + 1;
+        d.paras.splice(at..at, std::iter::once(title).chain(all.iter().map(|h| line(h.1))).map(Arc::new));
+        // The contents themselves move the headings, so the pages are looked up again.
+        let mut last = vec![];
+        for _ in 0..4 {
+            let l = crate::layout::layout(d, crate::layout::Paper::Pages, &mut Default::default());
+            let texts: Vec<String> = heads(d).iter().map(|(i, _, t)| format!("{}\t{}", t.replace(['\t', '\u{b}'], " "), l.rows[l.of[*i].start].page + 1)).collect();
+            if texts == last {
+                break;
+            }
+            for (i, t) in texts.iter().enumerate() {
+                super::edit::at(d, at + 1 + i).runs = vec![Run { text: t.clone(), style: Style::default() }];
+            }
+            last = texts;
+        }
+    }
+    d.fix();
+    end
+}
+
 /// Joins a paragraph with the next one.
 fn join(d: &mut Document, i: usize) {
     let next = d.paras.remove(i + 1);

@@ -142,6 +142,8 @@ fn block(d: &Document, p: &Para, w: f32, marker: Option<String>) -> Block {
         let l = looks[i];
         cs.extend(r.text.chars().map(|c| (c, i, if matches!(c, '\t' | '\u{b}') { 0.0 } else { l.face.width(c) * l.size })));
     }
+    // The number of the page stands at the right edge of the contents.
+    let lead = if p.contents { cs.iter().rposition(|c| c.0 == '\t') } else { None };
     let mut from = 0;
     let mut y = 0.0;
     loop {
@@ -156,7 +158,7 @@ fn block(d: &Document, p: &Para, w: f32, marker: Option<String>) -> Block {
                 forced = true;
                 break;
             }
-            let w = if c == '\t' { TAB - x % TAB } else { w };
+            let w = if lead == Some(to) { (room - x - cs[to + 1..].iter().map(|c| c.2).sum::<f32>()).max(6.0) } else if c == '\t' { TAB - x % TAB } else { w };
             if x + w > room + 0.01 && c != ' ' && to > from {
                 to = good.unwrap_or(to);
                 break;
@@ -219,6 +221,14 @@ fn block(d: &Document, p: &Para, w: f32, marker: Option<String>) -> Block {
         let mut i = from;
         while i < ink {
             let (c, run, _) = cs[i];
+            if lead == Some(i) {
+                let (dot, x, end) = (looks[run].face.width('.') * looks[run].size, xs[i - from], xs[i + 1 - from] - 4.0);
+                let n = ((end - x - 4.0) / dot).floor().max(0.0);
+                // Counted from the right, the dots of all lines stand below each other.
+                pieces.push(Piece { from: i, text: ".".repeat(n as usize), run, x: end - n * dot, w: n * dot });
+                i += 1;
+                continue;
+            }
             if matches!(c, ' ' | '\t' | '\u{b}' | '\u{200b}') {
                 i += 1;
                 continue;

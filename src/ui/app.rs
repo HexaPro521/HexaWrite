@@ -588,6 +588,36 @@ impl App {
         let p = self.change(None, |d| edit::add_table(d, cur, rows, cols));
         self.go_to(p, false);
     }
+    /// Puts the table of contents in, or renews it.
+    pub fn contents(&mut self) {
+        if self.doc.paras.iter().all(|p| p.kind.level().is_none() || p.is_empty()) {
+            return self.say("The contents are made of the headings. Give some lines the look of a heading first");
+        }
+        if self.para().cell.is_some() && !self.has_contents() {
+            return self.say("The contents cannot be inside a table");
+        }
+        let at = self.cur.para + (self.cur.ch > 0) as usize;
+        let end = self.change(None, |d| edit::contents(d, at));
+        self.go_to(Pos::new(end.min(self.doc.paras.len() - 1), 0), false);
+    }
+    pub fn has_contents(&self) -> bool {
+        self.doc.paras.iter().any(|p| p.contents)
+    }
+    /// The numbers of the pages have to be right in what is given away.
+    fn renew_contents(&mut self) {
+        if !self.has_contents() {
+            return;
+        }
+        let mut d = self.doc.clone();
+        edit::contents(&mut d, 0);
+        if d.paras != self.doc.paras {
+            let first = d.paras.iter().position(|p| p.contents).unwrap_or(0);
+            let (more, before) = (d.paras.len() as i64 - self.doc.paras.len() as i64, (self.cur, self.anchor));
+            self.change(None, |x| *x = d);
+            let moved = |p: Pos| if p.para > first { Pos::new((p.para as i64 + more).max(0) as usize, p.ch) } else { p };
+            (self.cur, self.anchor) = (edit::clamp(&self.doc, moved(before.0)), edit::clamp(&self.doc, moved(before.1)));
+        }
+    }
     pub fn page_break(&mut self) {
         if self.para().cell.is_some() {
             return self.say("A new page cannot start inside a table");
@@ -848,6 +878,7 @@ impl App {
         }
     }
     pub fn export_to(&mut self, kind: Export, p: &Path) {
+        self.renew_contents();
         let b = match kind {
             Export::Word => docx::write(&self.doc),
             Export::Pdf => Ok(pdf::write(&self.doc, &self.stem())),
