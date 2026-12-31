@@ -3,6 +3,7 @@
 pub mod docx;
 pub mod edit;
 pub mod fonts;
+pub mod html;
 pub mod io;
 pub mod layout;
 pub mod model;

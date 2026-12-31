@@ -48,6 +48,9 @@ pub fn menu(app: &mut App, ui: &mut Ui) {
             if item(ui, true, "Export a Word file…", "") {
                 app.export(Export::Word);
             }
+            if item(ui, true, "Export a web page…", "") {
+                app.export(Export::Web);
+            }
             if item(ui, true, "Export plain text…", "") {
                 app.export(Export::Text);
             }
@@ -124,6 +127,9 @@ pub fn menu(app: &mut App, ui: &mut Ui) {
                 ui.checkbox(&mut app.settings.outline, "Contents on the left");
             }
             ui.checkbox(&mut app.settings.night, "Dark paper");
+            if item(ui, true, "Words used often…", "") {
+                app.dialog = Dialog::Often(app.doc.often().into());
+            }
             ui.separator();
             if item(ui, true, "Normal size", "") {
                 app.settings.zoom = 1.0;

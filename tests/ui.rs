@@ -328,7 +328,7 @@ fn dialogs_and_files() {
     let d = dir();
     let p = d.join("saved.hexawrite");
     assert!(app(&mut h).save_to(&p) && !app(&mut h).dirty());
-    for (k, n) in [(Export::Word, "saved.docx"), (Export::Pdf, "saved.pdf"), (Export::Text, "saved.txt")] {
+    for (k, n) in [(Export::Word, "saved.docx"), (Export::Pdf, "saved.pdf"), (Export::Text, "saved.txt"), (Export::Web, "saved.html")] {
         app(&mut h).export_to(k, &d.join(n));
         assert_eq!(app(&mut h).dialog, Dialog::None);
     }
@@ -351,6 +351,7 @@ fn dialogs_and_files() {
 fn looks_from_the_toolbar() {
     let mut h = start();
     app(&mut h).set(hexawrite::samples::ALL[0].1(), None);
+    app(&mut h).export_to(Export::Web, &dir().join("example.html"));
     h.run_steps(2);
     key(&mut h, CTRL, Key::A);
     press(&mut h, "Bold");
@@ -437,6 +438,20 @@ fn phone() {
     let r = h.get_by_label("Bottom edge").rect();
     assert!(r.right() <= 390.0, "{r}");
     shot(&mut h, "phone-page");
+}
+#[test]
+fn words_used_often() {
+    let mut h = start();
+    write(&mut h, "Really good. It is really nice, and it's REALLY big: good, 2026 2026.");
+    let w = app(&mut h).doc.often();
+    assert_eq!(w, [("really".to_string(), 3), ("good".to_string(), 2)]);
+    app(&mut h).dialog = Dialog::Often(w.into());
+    h.run_steps(3);
+    shot(&mut h, "often");
+    press(&mut h, "good");
+    let a = app(&mut h);
+    assert!(a.dialog == Dialog::None && a.find.open && a.find.all.len() == 2);
+    assert_eq!(a.chosen().map(|(a, z)| z.ch - a.ch), Some(4));
 }
 #[test]
 fn nothing_breaks_with_wild_keys() {

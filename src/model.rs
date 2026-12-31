@@ -340,6 +340,21 @@ impl Document {
     pub fn words(&self) -> usize {
         self.paras.iter().map(|p| p.text().split_whitespace().filter(|w| w.contains(char::is_alphanumeric)).count()).sum()
     }
+    /// The words that are used most, with how often. Short ones, which every text is full of, are left out.
+    pub fn often(&self) -> Vec<(String, usize)> {
+        let mut all: std::collections::HashMap<String, usize> = Default::default();
+        for p in self.paras.iter().filter(|p| !p.contents) {
+            for w in p.text().split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’' && c != '-') {
+                let w = w.trim_matches(['\'', '’', '-']);
+                if w.chars().count() >= 4 && !w.chars().all(|c| c.is_numeric()) {
+                    *all.entry(w.to_lowercase()).or_default() += 1;
+                }
+            }
+        }
+        let mut all: Vec<_> = all.into_iter().filter(|w| w.1 > 1).collect();
+        all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        all
+    }
     /// Rows of a table.
     pub fn rows(&self, table: u64) -> usize {
         self.paras.iter().filter_map(|p| p.cell).filter(|c| c.table == table).map(|c| c.row as usize + 1).max().unwrap_or(0)

@@ -27,6 +27,8 @@ pub enum Dialog {
     Page(Box<(Page, String, f32)>),
     /// The headings, on a phone.
     Heads,
+    /// Words, and how often each is used.
+    Often(std::sync::Arc<[(String, usize)]>),
 }
 
 const HELP: &[(&str, &str)] = &[
@@ -172,6 +174,34 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 ui.add_space(8.0);
                 if ui.button("Close").clicked() {
                     app.dialog = Dialog::None;
+                }
+            }
+            Dialog::Often(words) => {
+                ui.heading("Words used often");
+                ui.label(RichText::new("Words of four letters or more. Click one to look for it in the text.").weak());
+                ui.add_space(6.0);
+                if words.is_empty() {
+                    ui.label("No word is used twice.");
+                }
+                let mut find = None;
+                egui::ScrollArea::vertical().max_height(ui.ctx().content_rect().height() * 0.55).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    for (w, n) in words.iter().take(100) {
+                        ui.horizontal(|ui| {
+                            ui.add_sized([44.0, 22.0], egui::Label::new(RichText::new(format!("{n}×")).weak()));
+                            if ui.button(w).clicked() {
+                                find = Some(w.clone());
+                            }
+                        });
+                    }
+                });
+                ui.add_space(8.0);
+                if ui.button("Close").clicked() {
+                    app.dialog = Dialog::None;
+                }
+                if let Some(w) = find {
+                    app.dialog = Dialog::None;
+                    app.find_word(&w);
                 }
             }
             Dialog::None => {}

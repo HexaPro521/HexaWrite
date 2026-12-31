@@ -51,6 +51,7 @@ pub enum Export {
     Word,
     Pdf,
     Text,
+    Web,
 }
 
 /// What the pointer is doing on the page.
@@ -898,11 +899,17 @@ impl App {
             }
         }
     }
+    /// Shows where a word is.
+    pub fn find_word(&mut self, w: &str) {
+        (self.find.open, self.find.what, self.find.case) = (true, w.into(), false);
+        self.find_next(false);
+    }
     pub fn export(&mut self, kind: Export) {
         let (name, ext) = match kind {
             Export::Word => ("Word files", "docx"),
             Export::Pdf => ("PDF files", "pdf"),
             Export::Text => ("Plain text", "txt"),
+            Export::Web => ("Web pages", "html"),
         };
         if let Some(p) = ask_save(&self.stem(), name, ext) {
             self.export_to(kind, &p);
@@ -914,6 +921,7 @@ impl App {
             Export::Word => docx::write(&self.doc),
             Export::Pdf => Ok(pdf::write(&self.doc, &self.stem())),
             Export::Text => Ok(io::text(&self.doc)),
+            Export::Web => Ok(crate::html::write(&self.doc, &self.stem())),
         };
         let lost = if kind == Export::Pdf { pdf::missing(&self.doc) } else { Default::default() };
         match b.and_then(|b| Self::put_file(p, &b)) {
