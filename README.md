@@ -17,8 +17,8 @@ A word processor for Windows, Linux, Android and the browser, written in Rust: l
 - **Footnotes**: **Insert > Footnote** or Ctrl+Alt+F. They count themselves and stand at the bottom of their page. Click the number
   or the text to change one. They are kept in Word files; endnotes from there become footnotes.
 - **Find and replace**, count of words, four templates, dark paper for the evening.
-- **Files**: its own `.hexawrite`. Opens Word files (`.docx`) and plain text; makes Word files, PDFs, web pages and plain text.
 - **View > Words used often** counts words and leads to them in the text.
+- **Files**: its own `.hexawrite`. Opens Word files (`.docx`) and plain text; makes Word files, PDFs, web pages and plain text.
   Undo for 300 steps; unsaved work is stored every 15 seconds and offered after a crash.
 
 Press F1 for the mouse and keys. Files never leave the computer.
