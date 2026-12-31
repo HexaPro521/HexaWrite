@@ -202,6 +202,14 @@ fn pointer(app: &mut App, ui: &mut Ui, r: &egui::Response, v: &View) {
         ui.ctx().set_cursor_icon(if line.is_some() || matches!(app.act, Some(Act::Column { .. })) { CursorIcon::ResizeColumn } else if open { CursorIcon::PointingHand } else if v.many && (x < 0.0 || x > g.w) { CursorIcon::Default } else { CursorIcon::Text });
     }
     let clicked = r.clicked();
+    let note = app.lines().note_at(page, x, y).filter(|_| line.is_none() && !shift);
+    if r.hovered() && note.is_some() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    if clicked && app.chosen().is_none() && let Some(n) = note {
+        app.act = None;
+        return app.open_note(n);
+    }
     let pressed = !touch && r.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed());
     if clicked || pressed {
         r.request_focus();
@@ -441,6 +449,22 @@ fn paint(app: &mut App, ui: &mut Ui, v: &View, pal: &hexa_ui::Palette, paper: Co
                 let mut s = rect(n, r.x + a, r.y + y, z - a, 0.7);
                 s.max.y = s.max.y.max(s.min.y + 1.0);
                 p.rect_filled(s, 0.0, ink(c, night));
+            }
+        }
+        for r in l.rules.iter().filter(|r| r.0 == n) {
+            let mut s = rect(n, r.1, r.2, pdf::NOTE_RULE, 0.5);
+            s.max.y = s.max.y.max(s.min.y + 1.0);
+            p.rect_filled(s, 0.0, color(pdf::GRID));
+        }
+        for f in l.feet.iter().filter(|f| f.page == n) {
+            let (q, b) = &l.notes[f.note];
+            let line = &b.lines[f.line];
+            if !rect(n, f.x, f.y, 1.0, line.h).y_range().intersects(clip.y_range()) {
+                continue;
+            }
+            for c in &line.pieces {
+                let k = b.looks[c.run];
+                text(n, k.face, k.size, ink(k.color, night), f.x + c.x, f.y + line.base - pdf::rise(k.size, q.runs[c.run].style.raise), &c.text);
             }
         }
         if v.many {

@@ -34,6 +34,20 @@ pub struct Style {
     pub raise: i8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// The text of a footnote. Its run is the one sign `NOTE`, which is shown as the number of the note.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+/// Stands in the text where the number of a footnote is.
+pub const NOTE: char = '\u{fffc}';
+impl Style {
+    /// For letters next to a footnote: like it, but not raised and not a note.
+    pub fn beside(mut self) -> Style {
+        if self.note.take().is_some() {
+            self.raise = 0;
+        }
+        self
+    }
 }
 fn none(n: &i8) -> bool {
     *n == 0
@@ -176,6 +190,19 @@ impl Para {
     pub fn text(&self) -> String {
         self.runs.iter().map(|r| r.text.as_str()).collect()
     }
+    /// Without the numbers of footnotes, for lists of headings.
+    pub fn title(&self) -> String {
+        self.text().replace(NOTE, "")
+    }
+    /// Its footnotes: the character, and the text.
+    pub fn notes(&self) -> impl Iterator<Item = (usize, &str)> {
+        let mut at = 0;
+        self.runs.iter().filter_map(move |r| {
+            let from = at;
+            at += r.text.chars().count();
+            Some((from, r.style.note.as_deref()?))
+        })
+    }
     /// In characters.
     pub fn len(&self) -> usize {
         self.runs.iter().map(|r| r.text.chars().count()).sum()
@@ -277,10 +304,18 @@ impl Document {
         }
     }
     pub fn from_text(t: &str) -> Document {
-        let paras = t.replace("\r\n", "\n").replace('\r', "\n").trim_end_matches('\n').split('\n').map(|l| Arc::new(Para { after: Some(0.0), ..Para::new(&l.replace(|c: char| c.is_control() && c != '\t' && c != '\u{b}', "")) })).collect();
+        let paras = t.replace("\r\n", "\n").replace('\r', "\n").trim_end_matches('\n').split('\n').map(|l| Arc::new(Para { after: Some(0.0), ..Para::new(&l.replace(|c: char| c == NOTE || c.is_control() && c != '\t' && c != '\u{b}', "")) })).collect();
         Document { paras, ..Default::default() }
     }
     pub fn plain(&self) -> String {
+        self.plain_from(1)
+    }
+    /// All footnotes: paragraph, character, text.
+    pub fn notes(&self) -> impl Iterator<Item = (usize, usize, &str)> {
+        self.paras.iter().enumerate().flat_map(|(i, p)| p.notes().map(move |(ch, t)| (i, ch, t)))
+    }
+    /// `n`: the number of the first footnote, which stands in brackets.
+    pub fn plain_from(&self, mut n: usize) -> String {
         let mut out = String::new();
         for (i, p) in self.paras.iter().enumerate() {
             if i > 0 {
@@ -289,7 +324,16 @@ impl Document {
                 let side = matches!((q.cell, p.cell), (Some(a), Some(b)) if a.table == b.table && a.row == b.row && a.col != b.col);
                 out.push(if side { '\t' } else { '\n' });
             }
-            out += &p.text().replace('\u{b}', "\n");
+            for c in p.text().chars() {
+                match c {
+                    '\u{b}' => out.push('\n'),
+                    NOTE => {
+                        out += &format!("[{n}]");
+                        n += 1;
+                    }
+                    c => out.push(c),
+                }
+            }
         }
         out
     }
@@ -309,6 +353,18 @@ impl Document {
         for p in &mut self.paras {
             if p.runs.is_empty() {
                 Arc::make_mut(p).runs.push(Run::default());
+            }
+            // The sign and the note belong together.
+            if p.runs.iter().any(|r| if r.style.note.is_some() { !r.text.chars().eq([NOTE]) } else { r.text.contains(NOTE) }) {
+                for r in &mut Arc::make_mut(p).runs {
+                    if r.style.note.is_some() && r.text.starts_with(NOTE) {
+                        r.text = NOTE.into();
+                    } else {
+                        r.text = r.text.replace(NOTE, "");
+                        r.style = std::mem::take(&mut r.style).beside();
+                    }
+                }
+                crate::edit::tidy(Arc::make_mut(p));
             }
             if p.picture.is_some_and(|s| !self.pictures.contains_key(&s.id)) {
                 Arc::make_mut(p).picture = None;

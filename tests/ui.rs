@@ -60,6 +60,11 @@ fn button(h: &mut H, p: Pos2, down: bool, m: Modifiers) {
     h.event(Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: down, modifiers: m });
     h.run_steps(1);
 }
+fn click(h: &mut H, p: Pos2) {
+    button(h, p, true, Modifiers::NONE);
+    button(h, p, false, Modifiers::NONE);
+    h.run_steps(3);
+}
 fn drag(h: &mut H, a: Pos2, b: Pos2) {
     button(h, a, true, Modifiers::NONE);
     for i in 1..=6 {
@@ -259,6 +264,41 @@ fn contents_with_pages() {
     for _ in 0..3 { a.undo(true) }
     assert!(text(a).is_empty());
 }
+#[test]
+fn footnotes() {
+    let mut h = start();
+    write(&mut h, "Bees dance");
+    key(&mut h, Modifiers::COMMAND | Modifiers::ALT, Key::F);
+    assert!(!app(&mut h).find.open);
+    write(&mut h, "Karl von Frisch, 1927");
+    h.run_steps(2);
+    press(&mut h, "OK");
+    write(&mut h, " to talk.");
+    assert_eq!(plain(&mut h), "Bees dance[1] to talk.");
+    assert_eq!(app(&mut h).doc.notes().next().unwrap().2, "Karl von Frisch, 1927");
+    h.run_steps(20);
+    shot(&mut h, "footnote");
+    // A click on the number opens it, and so does one on the text below.
+    let p = at(&mut h, Pos::new(0, 10)) + vec2(3.0, -4.0);
+    click(&mut h, p);
+    assert!(matches!(&app(&mut h).dialog, Dialog::Note { old: Some(_), text } if text.starts_with("Karl")));
+    shot(&mut h, "footnote-dialog");
+    press(&mut h, "Cancel");
+    app(&mut h).settings.zoom = 0.6;
+    h.run_steps(30);
+    let f = app(&mut h).lines().feet[0];
+    let r = h.ctx.read_response(Id::unique("paper")).unwrap().rect;
+    let (w, s) = (app(&mut h).doc.page.w, 0.6 * 96.0 / 72.0);
+    let p = Pos2::new(r.center().x - w * s / 2.0, r.top() + 18.0) + vec2(f.x + 30.0, f.y + 5.0) * s;
+    shot(&mut h, "footnote-page");
+    click(&mut h, p);
+    assert!(matches!(app(&mut h).dialog, Dialog::Note { old: Some(_), .. }));
+    press(&mut h, "Remove the footnote");
+    assert_eq!(plain(&mut h), "Bees dance to talk.");
+    app(&mut h).undo(true);
+    assert_eq!(plain(&mut h), "Bees dance[1] to talk.");
+}
+
 #[test]
 fn dialogs_and_files() {
     let mut h = start();

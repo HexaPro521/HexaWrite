@@ -154,6 +154,9 @@ fn keys(app: &mut App, ctx: &egui::Context) {
     if hit(ctrl, Key::P) {
         app.export(Export::Pdf);
     }
+    if hit(alt, Key::F) {
+        app.ask_note();
+    }
     if hit(ctrl, Key::F) || hit(ctrl, Key::H) {
         (app.find.open, app.find.focus) = (true, true);
         if let Some((a, z)) = app.chosen().filter(|(a, z)| a.para == z.para) {

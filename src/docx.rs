@@ -113,6 +113,7 @@ struct Out {
     drawn: usize,
     /// How often numbering started anew.
     numbers: usize,
+    notes: Vec<String>,
 }
 
 fn run_props(s: &Style, link: bool) -> String {
@@ -209,6 +210,11 @@ impl Out {
             if head && style.bold.is_none() {
                 style.bold = Some(true);
             }
+            if let Some(n) = &style.note {
+                self.notes.push(n.replace('\n', "\u{b}"));
+                let _ = write!(o, r#"<w:r>{}<w:footnoteReference w:id="{}"/></w:r>"#, run_props(&style, false), self.notes.len());
+                continue;
+            }
             let t = format!("<w:r>{}{}</w:r>", run_props(&style, r.style.link.is_some()), letters(&r.text));
             match &r.style.link {
                 Some(l) => {
@@ -244,7 +250,7 @@ fn ending(b: &[u8]) -> &'static str {
 }
 
 pub fn write(d: &Document) -> Res<Vec<u8>> {
-    let mut out = Out { rels: vec![], pics: HashMap::new(), drawn: 0, numbers: 0 };
+    let mut out = Out { rels: vec![], pics: HashMap::new(), drawn: 0, numbers: 0, notes: vec![] };
     for t in ["styles", "numbering"] {
         out.rels.push((format!("{REL}/{t}"), format!("{t}.xml"), false));
     }
@@ -300,6 +306,19 @@ pub fn write(d: &Document) -> Res<Vec<u8>> {
         out.rels.push((format!("{REL}/{tag}"), format!("{tag}1.xml"), false));
         let _ = write!(sect, r#"<w:{tag}Reference w:type="default" r:id="rId{}"/>"#, out.rels.len());
     }
+    if !out.notes.is_empty() {
+        let small = format!(r#"<w:sz w:val="{}"/>"#, (d.size * 0.85 * 2.0).round());
+        let mut t = String::new();
+        // Word wants these two in front: the lines above the notes.
+        for (id, k) in [(-1, "separator"), (0, "continuationSeparator")] {
+            let _ = write!(t, r#"<w:footnote w:type="{k}" w:id="{id}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:{k}/></w:r></w:p></w:footnote>"#);
+        }
+        for (i, n) in out.notes.iter().enumerate() {
+            let _ = write!(t, r#"<w:footnote w:id="{}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr>{small}<w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r><w:rPr>{small}</w:rPr>{}</w:r></w:p></w:footnote>"#, i + 1, letters(&format!(" {n}")));
+        }
+        parts.push(("word/footnotes.xml".into(), format!("{HEAD}<w:footnotes {NS}>{t}</w:footnotes>").into_bytes()));
+        out.rels.push((format!("{REL}/footnotes"), "footnotes.xml".into(), false));
+    }
     let turned = if g.w > g.h { r#" w:orient="landscape""# } else { "" };
     let _ = write!(sect, r#"<w:pgSz w:w="{}" w:h="{}"{turned}/><w:pgMar w:top="{}" w:right="{}" w:bottom="{}" w:left="{}" w:header="{}" w:footer="{}" w:gutter="0"/>"#, tw(g.w), tw(g.h), tw(g.top), tw(g.right), tw(g.bottom), tw(g.left), tw(g.top * 0.5), tw(g.bottom * 0.5));
     let doc = format!("{HEAD}<w:document {NS}><w:body>{body}<w:sectPr>{sect}</w:sectPr></w:body></w:document>");
@@ -321,7 +340,7 @@ pub fn write(d: &Document) -> Res<Vec<u8>> {
     let kind = "application/vnd.openxmlformats-officedocument.wordprocessingml";
     let mut over = vec![("document".to_string(), "document.main"), ("styles".into(), "styles"), ("numbering".into(), "numbering")];
     for (p, _) in &parts {
-        over.push((p[5..p.len() - 4].to_string(), if p.contains("header") { "header" } else { "footer" }));
+        over.push((p[5..p.len() - 4].to_string(), if p.contains("header") { "header" } else if p.contains("footnotes") { "footnotes" } else { "footer" }));
     }
     for (p, k) in over {
         let _ = write!(types, r#"<Override PartName="/word/{p}.xml" ContentType="{kind}.{k}+xml"/>"#);
@@ -467,6 +486,8 @@ struct Reader {
     doc: Document,
     pics: HashMap<String, u64>,
     media: HashMap<String, Vec<u8>>,
+    /// Texts of footnotes and endnotes, by kind and number.
+    notes: HashMap<(bool, String), String>,
 }
 
 fn over(a: &mut Rp, b: &Rp) {
@@ -679,6 +700,7 @@ impl Reader {
             mark: r.mark.flatten(),
             raise: r.raise.unwrap_or(0),
             link: None,
+            note: None,
         }
     }
     fn runs(&mut self, n: Node, base: &Rp, link: Option<&str>, out: &mut Vec<Para>, deep: usize) {
@@ -720,7 +742,7 @@ impl Reader {
                                 _ => {}
                             },
                             _ if field == 1 => {}
-                            "t" => add(out, &t.text().unwrap_or("").replace(['\n', '\r'], " ").replace(|c: char| c.is_control() && c != '\t', "")),
+                            "t" => add(out, &t.text().unwrap_or("").replace(['\n', '\r'], " ").replace(|c: char| c == NOTE || c.is_control() && c != '\t', "")),
                             "tab" => add(out, "\t"),
                             "noBreakHyphen" => add(out, "\u{2011}"),
                             "br" if attr(&t, "type") == Some("page") && out[0].cell.is_none() => {
@@ -732,6 +754,15 @@ impl Reader {
                             "sym" => {
                                 if let Some(ch) = attr(&t, "char").and_then(|c| u32::from_str_radix(c, 16).ok()).map(|c| if (0xF000..0xF100).contains(&c) { 0x2022 } else { c }).and_then(char::from_u32) {
                                     add(out, &ch.to_string());
+                                }
+                            }
+                            k @ ("footnoteReference" | "endnoteReference") => {
+                                if let Some(n) = attr(&t, "id").and_then(|i| self.notes.get(&(k.starts_with('e'), i.to_string()))) {
+                                    if out.last().unwrap().picture.is_some() {
+                                        let next = Para { runs: vec![], picture: None, fresh: false, ..out.last().unwrap().clone() };
+                                        out.push(next);
+                                    }
+                                    out.last_mut().unwrap().runs.push(Run { text: NOTE.into(), style: Style { note: Some(n.clone()), raise: 1, link: None, ..style.clone() } });
                                 }
                             }
                             "drawing" | "pict" | "AlternateContent" | "object" => self.picture(t, out),
@@ -784,7 +815,7 @@ pub fn read(b: &[u8]) -> Res<Document> {
     let bad = "This is not a Word file, or it is damaged. Old .doc files have to be saved as .docx first.";
     let mut z = zip::ZipArchive::new(Cursor::new(b)).map_err(|_| bad.to_string())?;
     let body = text(&mut z, "word/document.xml").ok_or(bad)?;
-    let mut r = Reader { styles: HashMap::new(), normal: None, rp: Rp::default(), pp: Pp::default(), lists: HashMap::new(), theme: [None, None], rels: HashMap::new(), doc: Document { paras: vec![], ..Default::default() }, pics: HashMap::new(), media: HashMap::new() };
+    let mut r = Reader { styles: HashMap::new(), normal: None, rp: Rp::default(), pp: Pp::default(), lists: HashMap::new(), theme: [None, None], rels: HashMap::new(), doc: Document { paras: vec![], ..Default::default() }, pics: HashMap::new(), media: HashMap::new(), notes: HashMap::new() };
     if let Some(s) = text(&mut z, "word/theme/theme1.xml") && let Ok(d) = xml(&s) {
         for (i, k) in ["majorFont", "minorFont"].iter().enumerate() {
             r.theme[i] = d.descendants().find(|n| is(n, k)).and_then(|n| child(&n, "latin")).and_then(|l| attr(&l, "typeface")).filter(|t| !t.is_empty()).map(str::to_string);
@@ -832,6 +863,21 @@ pub fn read(b: &[u8]) -> Res<Document> {
     for n in names {
         if let Some(b) = part(&mut z, &n) {
             r.media.insert(n, b);
+        }
+    }
+    for (end, name, tag) in [(false, "word/footnotes.xml", "footnote"), (true, "word/endnotes.xml", "endnote")] {
+        let Some(s) = text(&mut z, name) else { continue };
+        let Ok(x) = xml(&s) else { continue };
+        for n in x.descendants().filter(|n| is(n, tag) && !matches!(attr(n, "type"), Some("separator" | "continuationSeparator" | "continuationNotice"))) {
+            let line = |p: Node| p.descendants().filter_map(|t| match t.tag_name().name() {
+                "t" => t.text().map(|t| t.replace(['\n', '\r'], " ").replace(|c: char| c.is_control() || c == NOTE, "")),
+                "tab" if t.ancestors().all(|a| !is(&a, "tabs")) => Some(" ".into()),
+                "br" | "cr" => Some("\n".into()),
+                _ => None,
+            }).collect::<String>();
+            let all: Vec<String> = n.descendants().filter(|p| is(p, "p")).map(line).collect();
+            let t = all.join("\n").trim().to_string();
+            r.notes.insert((end, attr(&n, "id").unwrap_or("").into()), if t.is_empty() { "–".into() } else { t });
         }
     }
     let d = xml(&body)?;
@@ -902,6 +948,8 @@ pub mod tests {
         on("red", &|s| (s.color, s.size) = (Some([200, 0, 0]), Some(20.0)));
         on("marked", &|s| s.mark = Some([255, 240, 100]));
         on("link", &|s| s.link = Some("https://example.org/?a=1&b=2".into()));
+        edit::note(&mut d, Pos::new(3, 5), false, "See <page> 2 & 3");
+        edit::note(&mut d, Pos::new(4, 3), false, "Two\nlines");
         edit::add_table(&mut d, Pos::new(10, 5), 2, 3);
         for (i, w) in ["Name", "Number", "Note", "Ann", "12", "long text in a cell that needs more than one line"].iter().enumerate() {
             edit::insert(&mut d, Pos::new(11 + i, 0), w, &Style::default());
@@ -943,6 +991,7 @@ pub mod tests {
         assert_eq!((b.pictures.len(), b.tables.values().next().unwrap().head), (1, true));
         assert_eq!((b.page.header.as_str(), b.page.footer.as_str(), b.page.numbers), ("My header", "Draft", true));
         assert!((b.page.w - d.page.w).abs() < 0.1 && b.font == d.font && b.size == d.size);
+        assert_eq!(b.notes().map(|n| n.2).collect::<Vec<_>>(), ["See <page> 2 & 3", "Two\nlines"]);
         assert!(read(b"nonsense").is_err());
     }
     #[test]

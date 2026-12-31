@@ -21,6 +21,8 @@ pub enum Dialog {
     Help,
     /// The address that is being written.
     Link(String),
+    /// The text of a footnote. `old`: the place behind one that is there already.
+    Note { old: Option<crate::edit::Pos>, text: String },
     /// Paper, font and size of the whole text.
     Page(Box<(Page, String, f32)>),
     /// The headings, on a phone.
@@ -37,6 +39,7 @@ const HELP: &[(&str, &str)] = &[
     ("New line in the same paragraph", "Shift+Enter"),
     ("New page", "Ctrl+Enter"),
     ("Link", "Ctrl+K. Ctrl and click opens it."),
+    ("Footnote", "Ctrl+Alt+F. Click its number or its text to change it."),
     ("Next cell of a table", "Tab. After the last one comes a new row."),
     ("Width of a column", "Drag the line between two columns"),
     ("Size of a picture", "Click it and drag its corner"),
@@ -127,6 +130,31 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     if app.link().is_some() && ui.button("Remove the link").clicked() {
                         app.dialog = Dialog::None;
                         app.set_link("");
+                    }
+                    if ui.button("Cancel").clicked() {
+                        app.dialog = Dialog::None;
+                    }
+                });
+            }
+            Dialog::Note { old, text } => {
+                let mut t = text.clone();
+                ui.heading("Footnote");
+                let r = ui.add(egui::TextEdit::multiline(&mut t).desired_width(f32::INFINITY).desired_rows(4).hint_text("Stands at the bottom of the page"));
+                if ui.ctx().memory(|m| m.focused()).is_none_or(|f| f == super::page::id()) {
+                    r.request_focus();
+                }
+                r.ctx.accesskit_node_builder(r.id, |a| a.set_label("Text of the footnote"));
+                ui.add_space(10.0);
+                let enter = ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
+                app.dialog = Dialog::Note { old: *old, text: t.clone() };
+                ui.horizontal(|ui| {
+                    if primary(ui, &WRITE, "OK").clicked() || enter {
+                        app.dialog = Dialog::None;
+                        app.set_note(*old, &t);
+                    }
+                    if old.is_some() && ui.button("Remove the footnote").clicked() {
+                        app.dialog = Dialog::None;
+                        app.set_note(*old, "");
                     }
                     if ui.button("Cancel").clicked() {
                         app.dialog = Dialog::None;

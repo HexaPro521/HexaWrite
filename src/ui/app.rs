@@ -701,6 +701,37 @@ impl App {
         self.change(None, |d| edit::restyle(d, a, z, |s| s.link = link.clone()));
     }
 
+    /// The footnote right at the cursor: the place behind it, and its text.
+    pub fn note(&self) -> Option<(Pos, String)> {
+        let p = &self.doc.paras[self.cur.para];
+        p.notes().find(|n| n.0 + 1 == self.cur.ch).or_else(|| p.notes().find(|n| n.0 == self.cur.ch)).map(|n| (Pos::new(self.cur.para, n.0 + 1), n.1.to_string()))
+    }
+    /// Asks for the text of a new footnote, or of the one at the cursor.
+    pub fn ask_note(&mut self) {
+        let (old, text) = self.note().map_or((None, String::new()), |n| (Some(n.0), n.1));
+        self.dialog = super::dialogs::Dialog::Note { old, text };
+    }
+    pub fn open_note(&mut self, n: usize) {
+        let at = self.doc.notes().nth(n).map(|n| (n.0, n.1));
+        if let Some((para, ch)) = at {
+            self.go_to(Pos::new(para, ch + 1), false);
+            self.reveal = false;
+            self.ask_note();
+        }
+    }
+    pub fn set_note(&mut self, old: Option<Pos>, text: &str) {
+        // A new note stands behind the chosen words.
+        let at = old.unwrap_or(self.range().1);
+        if self.doc.paras[at.para].picture.is_some() {
+            return self.say("A footnote needs text in front of it");
+        }
+        if old.is_none() && text.trim().is_empty() {
+            return;
+        }
+        let p = self.change(None, |d| edit::note(d, at, old.is_some(), text.trim()));
+        self.go_to(p, false);
+    }
+
     // Finding ------------------------------------------------------------------------
 
     pub fn search(&mut self) {
@@ -753,7 +784,7 @@ impl App {
     pub fn heads(&self) -> Vec<(usize, String, usize)> {
         self.doc.paras.iter().enumerate().filter(|(_, p)| !p.is_empty()).filter_map(|(i, p)| {
             let l = if p.kind == Kind::Title { 1 } else { p.kind.level()? };
-            Some((l, p.text(), i))
+            Some((l, p.title(), i))
         }).collect()
     }
 

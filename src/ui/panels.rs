@@ -87,6 +87,9 @@ pub fn menu(app: &mut App, ui: &mut Ui) {
             if item(ui, true, "Link…", "Ctrl+K") {
                 app.dialog = Dialog::Link(app.link().unwrap_or_default());
             }
+            if item(ui, true, if app.note().is_some() { "Change the footnote…" } else { "Footnote…" }, "Ctrl+Alt+F") {
+                app.ask_note();
+            }
             if item(ui, true, "Page break", "Ctrl+Enter") {
                 app.page_break();
             }
@@ -171,6 +174,12 @@ pub fn context(app: &mut App, ui: &mut Ui) {
     if app.para().cell.is_some() {
         ui.separator();
         rows(app, ui);
+    }
+    if app.note().is_some() {
+        ui.separator();
+        if item(ui, true, "Change the footnote…", "Ctrl+Alt+F") {
+            app.ask_note();
+        }
     }
     if let Some(l) = app.link() {
         ui.separator();

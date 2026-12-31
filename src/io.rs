@@ -80,7 +80,7 @@ pub fn open(name: &Path, b: &[u8]) -> Result<Document, String> {
 }
 /// For programs that only know letters.
 pub fn text(d: &Document) -> Vec<u8> {
-    let t = edit::slice_text(d, Default::default(), edit::end(d)) + "\n";
+    let t = edit::slice_text(d, Default::default(), edit::end(d)) + "\n" + &d.notes().enumerate().map(|(i, n)| format!("{}[{}] {}\n", if i == 0 { "\n" } else { "" }, i + 1, n.2)).collect::<String>();
     if cfg!(windows) { t.replace('\n', "\r\n").into_bytes() } else { t.into_bytes() }
 }
 

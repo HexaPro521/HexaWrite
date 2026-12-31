@@ -19,7 +19,11 @@ pub struct Piece {
     /// Characters of the paragraph.
     pub from: usize,
     pub text: String,
+    /// How many characters it stands for. The number of a footnote is one.
+    pub len: usize,
     pub run: usize,
+    /// The number of a footnote.
+    pub note: bool,
     pub x: f32,
     pub w: f32,
 }
@@ -77,9 +81,74 @@ pub struct Layout {
     /// The rows of each paragraph.
     pub of: Vec<Range<usize>>,
     pub cells: Vec<Boxed>,
+    /// The footnotes in lines, and where each line stands.
+    pub notes: Vec<(Para, Block)>,
+    pub feet: Vec<Foot>,
+    /// The short lines above them: page, left, top.
+    pub rules: Vec<(usize, f32, f32)>,
     pub pages: usize,
     pub w: f32,
     pub h: f32,
+}
+
+/// A line of a footnote.
+#[derive(Clone, Copy, Debug)]
+pub struct Foot {
+    pub note: usize,
+    pub line: usize,
+    pub page: usize,
+    pub x: f32,
+    pub y: f32,
+}
+/// Fills the feet of the pages.
+#[derive(Default)]
+struct Feet {
+    /// Height of each line.
+    lines: Vec<Vec<f32>>,
+    /// Lines on their pages. `y` counts from the top of the notes there.
+    rows: Vec<Foot>,
+    /// How much of the page is taken, for each page that has notes.
+    used: Vec<(usize, f32)>,
+    /// Lines that did not fit.
+    rest: Vec<(usize, usize)>,
+}
+/// Room for the short line above the notes.
+const RULE: f32 = 10.0;
+impl Feet {
+    fn on(&self, page: usize) -> f32 {
+        self.used.last().filter(|u| u.0 == page).map_or(0.0, |u| u.1)
+    }
+    fn on_any(&self, page: usize) -> f32 {
+        self.used.iter().find(|u| u.0 == page).map_or(0.0, |u| u.1)
+    }
+    fn need(&self, page: usize, notes: &Range<usize>) -> f32 {
+        if notes.is_empty() { 0.0 } else { self.lines[notes.clone()].iter().flatten().sum::<f32>() + if self.on(page) == 0.0 { RULE } else { 0.0 } }
+    }
+    /// `most`: how high the notes of the page may get.
+    fn add(&mut self, page: usize, new: impl Iterator<Item = (usize, usize)>, most: f32) {
+        self.rest.extend(new);
+        let mut fit = 0;
+        for &(note, line) in &self.rest {
+            let h = self.lines[note][line];
+            let on = self.used.last().filter(|u| u.0 == page).map_or(RULE, |u| u.1);
+            if on + h > most {
+                break;
+            }
+            self.rows.push(Foot { note, line, page, x: 0.0, y: on });
+            match self.used.last_mut().filter(|u| u.0 == page) {
+                Some(u) => u.1 += h,
+                None => self.used.push((page, on + h)),
+            }
+            fit += 1;
+        }
+        self.rest.drain(..fit);
+    }
+    fn put(&mut self, page: usize, notes: Range<usize>, most: f32) {
+        let new: Vec<_> = notes.flat_map(|n| (0..self.lines[n].len()).map(move |l| (n, l))).collect();
+        if !new.is_empty() {
+            self.add(page, new.into_iter(), most);
+        }
+    }
 }
 
 /// Where the lines go: on pages, or in one long column for reading on a phone.
@@ -105,7 +174,8 @@ fn wide(c: char) -> bool {
 }
 
 /// Breaks one paragraph. `w`: of its column.
-fn block(d: &Document, p: &Para, w: f32, marker: Option<String>) -> Block {
+/// `note`: the number of its first footnote.
+fn block(d: &Document, p: &Para, w: f32, marker: Option<String>, note: usize) -> Block {
     let m = p.kind.manner(d.size);
     let looks: Vec<Look> = p.runs.iter().map(|r| d.look(p, &r.style)).collect();
     let mut indent = p.level as f32 * STEP + match p.kind {
@@ -136,10 +206,15 @@ fn block(d: &Document, p: &Para, w: f32, marker: Option<String>) -> Block {
         return b;
     }
 
+    let number = |before: usize| (note + before).to_string();
     // All letters with their runs and widths.
     let mut cs: Vec<(char, usize, f32)> = vec![];
     for (i, r) in p.runs.iter().enumerate() {
         let l = looks[i];
+        if r.style.note.is_some() {
+            cs.push((NOTE, i, number(cs.iter().filter(|c| c.0 == NOTE).count()).chars().map(|c| l.face.width(c) * l.size).sum()));
+            continue;
+        }
         cs.extend(r.text.chars().map(|c| (c, i, if matches!(c, '\t' | '\u{b}') { 0.0 } else { l.face.width(c) * l.size })));
     }
     // The number of the page stands at the right edge of the contents.
@@ -225,7 +300,7 @@ fn block(d: &Document, p: &Para, w: f32, marker: Option<String>) -> Block {
                 let (dot, x, end) = (looks[run].face.width('.') * looks[run].size, xs[i - from], xs[i + 1 - from] - 4.0);
                 let n = ((end - x - 4.0) / dot).floor().max(0.0);
                 // Counted from the right, the dots of all lines stand below each other.
-                pieces.push(Piece { from: i, text: ".".repeat(n as usize), run, x: end - n * dot, w: n * dot });
+                pieces.push(Piece { from: i, text: ".".repeat(n as usize), len: 1, run, note: false, x: end - n * dot, w: n * dot });
                 i += 1;
                 continue;
             }
@@ -237,7 +312,7 @@ fn block(d: &Document, p: &Para, w: f32, marker: Option<String>) -> Block {
             while i < ink && cs[i].1 == run && !matches!(cs[i].0, ' ' | '\t' | '\u{b}' | '\u{200b}') {
                 i += 1;
             }
-            pieces.push(Piece { from: start, text: cs[start..i].iter().map(|c| c.0).collect(), run, x: xs[start - from], w: xs[i - from] - xs[start - from] });
+            pieces.push(Piece { from: start, text: if c == NOTE { number(cs[..start].iter().filter(|c| c.0 == NOTE).count()) } else { cs[start..i].iter().map(|c| c.0).collect() }, len: i - start, run, note: c == NOTE, x: xs[start - from], w: xs[i - from] - xs[start - from] });
         }
         b.lines.push(Line { y, h, base: h - (up + down) * (p.line - 1.0) * 0.5 - down, from, to, xs, pieces });
         y += h;
@@ -323,11 +398,42 @@ pub fn layout(d: &Document, paper: Paper, cache: &mut Cache) -> Layout {
         Paper::Column(w) => (w - 28.0).max(60.0),
     };
     let marks = markers(d);
+    // The number of the first note of each paragraph, from 0.
+    let mut first = Vec::with_capacity(d.paras.len());
+    for p in &d.paras {
+        let n = first.last().map_or(0, |f: &Range<usize>| f.end);
+        first.push(n..n + p.notes().count());
+    }
+    let notes: Vec<(Para, Block)> = d.notes().enumerate().map(|(i, n)| {
+        let size = Some((d.size * 0.85 * 2.0).round() / 2.0);
+        let text = n.2.replace('\n', "\u{b}").replace(|c: char| c == NOTE || c.is_control() && c != '\u{b}' && c != '\t', "");
+        let p = Para { runs: vec![Run { text: (i + 1).to_string(), style: Style { size, raise: 1, ..Default::default() } }, Run { text: format!(" {text}"), style: Style { size, ..Default::default() } }], line: 1.0, ..Default::default() };
+        let b = block(d, &p, width, None, 0);
+        (p, b)
+    }).collect();
+    let mut feet = Feet { lines: notes.iter().map(|(_, b)| b.lines.iter().enumerate().map(|(i, l)| l.h + if i + 1 == b.lines.len() { 2.0 } else { 0.0 }).collect()).collect(), ..Default::default() };
+    // The notes of one line.
+    let of_line = |i: usize, l: &Line| -> Range<usize> {
+        if first[i].is_empty() {
+            return 0..0;
+        }
+        let count = |to: usize| d.paras[i].notes().filter(|n| n.0 < to).count();
+        first[i].start + count(l.from)..first[i].start + count(l.to)
+    };
+    // What did not fit goes on at the foot of the next page.
+    let room = bottom - top;
+    let turn = |feet: &mut Feet, page: &mut usize| {
+        *page += 1;
+        feet.add(*page, std::iter::empty(), room * 0.6);
+    };
     let mut make = |i: usize, w: f32| -> Arc<Block> {
         let p = &d.paras[i];
         let head = p.cell.is_some_and(|c| c.row == 0 && d.tables.get(&c.table).is_some_and(|t| t.head));
         // What the lines depend on besides the paragraph itself.
         let mut more = head as u64;
+        if !first[i].is_empty() {
+            more = more.wrapping_mul(1_000_003).wrapping_add(first[i].start as u64 + 7);
+        }
         for b in marks[i].iter().flat_map(|m| m.bytes()) {
             more = more.wrapping_mul(1_000_003).wrapping_add(b as u64 + 2);
         }
@@ -335,7 +441,7 @@ pub fn layout(d: &Document, paper: Paper, cache: &mut Cache) -> Layout {
             more ^= ((g.h - g.top - g.bottom).to_bits() as u64) << 20;
         }
         let key = (Arc::as_ptr(p) as usize, w.to_bits(), more);
-        let e = old.remove(&key).or_else(|| cache.blocks.get(&key).cloned()).unwrap_or_else(|| (p.clone(), Arc::new(block(d, p, w, marks[i].clone()))));
+        let e = old.remove(&key).or_else(|| cache.blocks.get(&key).cloned()).unwrap_or_else(|| (p.clone(), Arc::new(block(d, p, w, marks[i].clone(), first[i].start + 1))));
         cache.blocks.insert(key, e.clone());
         e.1
     };
@@ -364,9 +470,12 @@ pub fn layout(d: &Document, paper: Paper, cache: &mut Cache) -> Layout {
                     out.blocks.push(b);
                     i += 1;
                 }
-                if y + high > bottom && y > top {
-                    (page, y) = (page + 1, top);
+                let own = first[from].start..first[i - 1].end;
+                if y + high + feet.need(page, &own) > bottom - feet.on(page) && y > top {
+                    turn(&mut feet, &mut page);
+                    y = top;
                 }
+                feet.put(page, own, bottom - y - high);
                 let mut hs = vec![PAD.1; ws.len()];
                 for k in from..i {
                     let e = d.paras[k].cell.unwrap();
@@ -390,7 +499,8 @@ pub fn layout(d: &Document, paper: Paper, cache: &mut Cache) -> Layout {
         }
         let b = make(i, width);
         if p.fresh && paper == Paper::Pages && (page > 0 || y > top) {
-            (page, y, gap) = (page + 1, top, 0.0);
+            turn(&mut feet, &mut page);
+            (y, gap) = (top, 0.0);
         }
         if y > top {
             y += gap + b.before;
@@ -398,8 +508,9 @@ pub fn layout(d: &Document, paper: Paper, cache: &mut Cache) -> Layout {
         // A heading stays with what follows it.
         if p.kind.level().is_some() && y > top && d.paras.get(i + 1).is_some_and(|n| n.cell.is_none() && !n.fresh) {
             let n = make(i + 1, width);
-            if y + b.h + b.after + n.before + n.lines[0].h > bottom && b.h + n.lines[0].h < bottom - top {
-                (page, y) = (page + 1, top);
+            if y + b.h + b.after + n.before + n.lines[0].h > bottom - feet.on(page) && b.h + n.lines[0].h < bottom - top {
+                turn(&mut feet, &mut page);
+                y = top;
             }
         }
         let start = out.rows.len();
@@ -409,11 +520,14 @@ pub fn layout(d: &Document, paper: Paper, cache: &mut Cache) -> Layout {
             let here = zero + l.y;
             let left_over = b.lines.len() - n;
             // No single line of a paragraph alone on a page.
-            let widow = left_over == 2 && n > 1 && here + l.h + b.lines[n + 1].h > bottom && b.lines.len() > 3;
-            if (here + l.h > bottom || widow) && here > top {
-                page += 1;
+            let own = of_line(i, l);
+            let limit = bottom - feet.on(page) - feet.need(page, &own);
+            let widow = left_over == 2 && n > 1 && here + l.h + b.lines[n + 1].h > limit && b.lines.len() > 3;
+            if (here + l.h > limit || widow) && here > top {
+                turn(&mut feet, &mut page);
                 zero = top - l.y;
             }
+            feet.put(page, own, bottom - zero - l.y - l.h);
             out.rows.push(Row { para: i, line: n, page, x: left, y: zero + l.y });
         }
         y = zero + b.h;
@@ -429,8 +543,22 @@ pub fn layout(d: &Document, paper: Paper, cache: &mut Cache) -> Layout {
         out.blocks.push(b);
         i += 1;
     }
+    while !feet.rest.is_empty() {
+        let n = feet.rest.len();
+        page += 1;
+        feet.add(page, std::iter::empty(), room);
+        if feet.rest.len() == n {
+            // Not even one line fits on such a page.
+            break;
+        }
+    }
+    // Notes stand at the bottom of a page, and in one long column at its end.
+    let start = |page: usize| if bottom.is_finite() { bottom - feet.on_any(page) } else { y + 14.0 };
+    out.rules = feet.used.iter().map(|u| (u.0, left, start(u.0) + RULE * 0.4)).collect();
+    out.feet = feet.rows.iter().map(|f| Foot { x: left, y: start(f.page) + f.y, ..*f }).collect();
+    out.notes = notes;
     out.pages = page + 1;
-    out.h = if ph.is_finite() { ph } else { y + 40.0 };
+    out.h = if ph.is_finite() { ph } else { y + feet.on(0) + 40.0 };
     out
 }
 
@@ -486,6 +614,23 @@ impl Layout {
             }
         }
         self.at(best.1, x)
+    }
+    /// The footnote at a point: its text below, or its number in the text.
+    pub fn note_at(&self, page: usize, x: f32, y: f32) -> Option<usize> {
+        let foot = self.feet.iter().find(|f| {
+            let l = &self.notes[f.note].1.lines[f.line];
+            f.page == page && y >= f.y && y < f.y + l.h && x >= f.x - 4.0 && x < f.x + l.xs[l.xs.len() - 1] + 8.0
+        });
+        if foot.is_some() || self.notes.is_empty() {
+            return foot.map(|f| f.note);
+        }
+        let from = self.rows.partition_point(|r| r.page < page);
+        let to = self.rows.partition_point(|r| r.page <= page);
+        self.rows[from..to].iter().find_map(|r| {
+            let l = self.line(r);
+            let near = |p: &&Piece| p.note && y >= r.y && y < r.y + l.h * 0.75 && x >= r.x + p.x - 1.5 && x < r.x + p.x + p.w + 1.5;
+            l.pieces.iter().find(near).and_then(|p| p.text.parse::<usize>().ok()).map(|n| n - 1)
+        })
     }
     fn in_cell(&self, r: &Row, c: &Boxed) -> bool {
         r.page == c.page && r.x >= c.x && r.x < c.x + c.w && r.y >= c.y && r.y < c.y + c.h
@@ -667,5 +812,51 @@ mod tests {
         let m: Vec<String> = markers(&d).into_iter().map(Option::unwrap_or_default).collect();
         assert_eq!(m, ["1.", "a.", "b.", "2.", "", "1."]);
         assert_eq!((letters(27), roman(14)), ("aa".into(), "xiv".into()));
+    }
+
+    #[test]
+    fn footnotes_stand_on_their_page() {
+        // Many notes, in the text and in a table, of all lengths.
+        let mut d = Document::from_text(&(0..60).map(|i| format!("{i} {}", words(5 + i * 7 % 90))).collect::<Vec<_>>().join("\n"));
+        for i in (0..60).step_by(3) {
+            edit::note(&mut d, Pos::new(i, 4), false, &words(3 + i * 5));
+        }
+        edit::add_table(&mut d, Pos::new(20, 0), 3, 2);
+        let t = d.paras.iter().position(|p| p.cell.is_some()).unwrap();
+        edit::note(&mut d, Pos::new(t + 2, 0), false, "in a cell");
+        let l = lay(&d);
+        let bottom = d.page.h - d.page.bottom;
+        assert_eq!(l.notes.len(), 21);
+        for (n, (para, ch, _)) in d.notes().enumerate() {
+            let own: Vec<&Foot> = l.feet.iter().filter(|f| f.note == n).collect();
+            assert_eq!(own.iter().map(|f| f.line).collect::<Vec<_>>(), (0..l.notes[n].1.lines.len()).collect::<Vec<_>>());
+            assert_eq!(own[0].page, l.rows[l.row_of(Pos::new(para, ch))].page, "note {n}");
+        }
+        // Nothing lies on anything else, and nothing hangs over the edge.
+        for f in &l.feet {
+            let h = l.notes[f.note].1.lines[f.line].h;
+            assert!(f.y + h <= bottom + 0.1);
+            assert!(l.rows.iter().filter(|r| r.page == f.page).all(|r| r.y + l.line(r).h <= f.y + 0.1), "{f:?}");
+        }
+        for w in l.feet.windows(2) {
+            assert!(w[1].page > w[0].page || w[1].y > w[0].y + 5.0);
+        }
+        // Numbers of two digits do not disturb places, and a click finds them.
+        let (para, ch, _) = d.notes().nth(12).unwrap();
+        let (page, x, y, h) = l.cursor(Pos::new(para, ch));
+        assert_eq!(l.note_at(page, x + 2.0, y + h * 0.3), Some(12));
+        assert_eq!(l.hit(page, x + 0.5, y + h * 0.5), Pos::new(para, ch));
+        // A note longer than a page goes on over several.
+        let mut d = Document::from_text("a\nb");
+        edit::note(&mut d, Pos::new(0, 1), false, &words(2500));
+        let l = lay(&d);
+        assert!(l.pages >= 3 && l.feet.last().unwrap().page == l.pages - 1 && l.feet.len() == l.notes[0].1.lines.len());
+        assert!(l.feet.iter().all(|f| f.y >= d.page.top && f.y < bottom));
+        // On a phone, all stand at the end.
+        let c = layout(&d, Paper::Column(300.0), &mut Cache::default());
+        assert!(c.pages == 1 && c.feet[0].y > c.rows.last().unwrap().y && c.h > c.feet.last().unwrap().y);
+        // On a page with no room for notes, the text still appears.
+        d.page.h = d.page.top + d.page.bottom + 37.0;
+        assert!(lay(&d).pages >= 2);
     }
 }

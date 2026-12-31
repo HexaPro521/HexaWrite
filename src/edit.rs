@@ -48,14 +48,14 @@ fn split_run(p: &mut Para, ch: usize) -> usize {
 }
 /// Merges equal neighbours and drops empty runs, keeping at least one.
 pub fn tidy(p: &mut Para) {
-    let fallback = p.runs.first().map(|r| r.style.clone()).unwrap_or_default();
+    let fallback = p.runs.first().map(|r| r.style.clone()).unwrap_or_default().beside();
     let mut out: Vec<Run> = vec![];
     for r in p.runs.drain(..) {
         if r.text.is_empty() {
             continue;
         }
         match out.last_mut() {
-            Some(l) if l.style == r.style => l.text.push_str(&r.text),
+            Some(l) if l.style == r.style && r.style.note.is_none() => l.text.push_str(&r.text),
             _ => out.push(r),
         }
     }
@@ -80,7 +80,7 @@ pub fn style_at(d: &Document, p: Pos) -> Style {
     }
     // Typing after a link does not make it longer.
     let after = found.link.is_some() && (p.ch == 0 || p.ch == at + para.runs.iter().find(|r| std::ptr::eq(&r.style, found)).map_or(0, |r| r.text.chars().count()));
-    let mut s = found.clone();
+    let mut s = found.clone().beside();
     if after {
         s.link = None;
     }
@@ -94,11 +94,13 @@ pub fn insert(d: &mut Document, pos: Pos, text: &str, style: &Style) -> Pos {
         pos = split(d, pos);
     }
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let note = style.note.is_some() && text.chars().eq([NOTE]);
+    let style = if note { style.clone() } else { style.clone().beside() };
     for (i, line) in text.split('\n').enumerate() {
         if i > 0 {
             pos = split(d, pos);
         }
-        let line: String = line.chars().filter(|c| !c.is_control() || matches!(c, '\t' | '\u{b}')).collect();
+        let line: String = line.chars().filter(|c| (note || *c != NOTE) && !c.is_control() || matches!(c, '\t' | '\u{b}')).collect();
         if line.is_empty() {
             continue;
         }
@@ -145,7 +147,7 @@ pub fn contents(d: &mut Document, at: usize) -> usize {
     let fresh = old.is_some_and(|i| d.paras[i].fresh);
     d.paras.retain(|p| !p.contents);
     let at = old.unwrap_or(at).min(d.paras.len());
-    let heads = |d: &Document| d.paras.iter().enumerate().filter(|(_, p)| !p.contents && !p.is_empty()).filter_map(|(i, p)| Some((i, p.kind.level()?, p.text()))).collect::<Vec<_>>();
+    let heads = |d: &Document| d.paras.iter().enumerate().filter(|(_, p)| !p.contents && !p.is_empty()).filter_map(|(i, p)| Some((i, p.kind.level()?, p.title()))).collect::<Vec<_>>();
     let all = heads(d);
     let mut end = at;
     if !all.is_empty() {
@@ -324,7 +326,14 @@ pub fn restyle(d: &mut Document, a: Pos, z: Pos, mut f: impl FnMut(&mut Style)) 
         }
         let s = split_run(p, from);
         let e = split_run(p, to);
-        p.runs[s..e].iter_mut().for_each(|r| f(&mut r.style));
+        for r in &mut p.runs[s..e] {
+            let note = r.style.note.take();
+            f(&mut r.style);
+            // The number of a footnote stays raised.
+            if note.is_some() {
+                (r.style.note, r.style.raise) = (note, 1);
+            }
+        }
         tidy(p);
     }
 }
@@ -357,7 +366,27 @@ pub fn slice(d: &Document, a: Pos, z: Pos) -> Vec<Para> {
     out
 }
 pub fn slice_text(d: &Document, a: Pos, z: Pos) -> String {
-    Document { paras: slice(d, a, z).into_iter().map(Arc::new).collect(), ..Default::default() }.plain()
+    Document { paras: slice(d, a, z).into_iter().map(Arc::new).collect(), ..Default::default() }.plain_from(d.notes().take_while(|n| (n.0, n.1) < (a.min(z).para, a.min(z).ch)).count() + 1)
+}
+/// Puts a footnote in, or gives an old one in front of `pos` a new text. An empty text takes it away.
+pub fn note(d: &mut Document, pos: Pos, old: bool, text: &str) -> Pos {
+    if old {
+        let a = Pos::new(pos.para, pos.ch - 1);
+        if text.is_empty() {
+            return delete(d, a, pos);
+        }
+        let p = at(d, pos.para);
+        let i = split_run(p, a.ch);
+        if p.runs[i].style.note.is_some() {
+            p.runs[i].style.note = Some(text.into());
+        }
+        return pos;
+    }
+    if text.is_empty() {
+        return pos;
+    }
+    let style = Style { note: Some(text.into()), raise: 1, link: None, underline: false, ..style_at(d, pos) };
+    insert(d, pos, &NOTE.to_string(), &style)
 }
 /// Puts copied paragraphs in. Their tables become plain paragraphs.
 pub fn insert_paras(d: &mut Document, pos: Pos, paras: &[Para]) -> Pos {
@@ -692,5 +721,39 @@ mod tests {
         assert_eq!((p, d.plain().as_str()), (Pos::new(2, 1), "a\n\nx\n\nb"));
         back(&mut d, Pos::new(1, 0));
         assert!(d.pictures.is_empty() && d.paras.iter().all(|p| p.picture.is_none()));
+    }
+
+    #[test]
+    fn footnotes() {
+        let mut d = Document::from_text("one two");
+        let p = note(&mut d, Pos::new(0, 7), false, "last");
+        assert_eq!((p, d.plain().as_str()), (Pos::new(0, 8), "one two[1]"));
+        note(&mut d, Pos::new(0, 3), false, "first");
+        assert_eq!(d.plain(), "one[1] two[2]");
+        assert_eq!(slice_text(&d, Pos::new(0, 5), Pos::new(0, 9)), "two[2]");
+        // Typing next to a number does not go into it, and looks leave it a number.
+        let s = style_at(&d, Pos::new(0, 4));
+        assert_eq!((s.note.clone(), s.raise), (None, 0));
+        insert(&mut d, Pos::new(0, 4), "!", &s);
+        restyle(&mut d, Pos::new(0, 0), Pos::new(0, 10), |s| *s = Style { bold: Some(true), ..Default::default() });
+        assert_eq!(d.plain(), "one[1]! two[2]");
+        assert!(d.paras[0].runs.iter().filter(|r| r.style.note.is_some()).all(|r| r.style.raise == 1 && r.text == "\u{fffc}"));
+        // Two notes with the same text stay two.
+        note(&mut d, Pos::new(0, 4), false, "first");
+        assert_eq!(d.plain(), "one[1][2]! two[3]");
+        note(&mut d, Pos::new(0, 5), true, "other");
+        assert_eq!(d.notes().map(|n| n.2).collect::<Vec<_>>(), ["first", "other", "last"]);
+        note(&mut d, Pos::new(0, 5), true, "");
+        back(&mut d, Pos::new(0, 4));
+        assert_eq!((d.plain().as_str(), d.notes().count()), ("one! two[1]", 1));
+        // Nothing of the note is left where it was alone.
+        let mut d = Document::default();
+        note(&mut d, Pos::default(), false, "x");
+        back(&mut d, Pos::new(0, 1));
+        assert_eq!(d.paras[0].runs[0].style, Style::default());
+        // Signs from elsewhere are not notes.
+        let mut d = Document::from_text("a\u{fffc}b");
+        insert(&mut d, Pos::new(0, 1), "\u{fffc}c", &Style::default());
+        assert_eq!(d.plain(), "acb");
     }
 }

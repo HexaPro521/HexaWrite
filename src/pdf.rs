@@ -75,7 +75,7 @@ fn glyphs(used: &mut Used, f: Face, t: &str) -> String {
 /// Letters that the fonts do not have. They become empty boxes in a PDF.
 pub fn missing(d: &Document) -> BTreeSet<char> {
     let f = Face::new("Arial", false, false);
-    d.paras.iter().flat_map(|p| p.runs.iter()).flat_map(|r| r.text.chars()).filter(|c| !c.is_control() && !matches!(*c as u32, 0x200b..=0x200f | 0xfe00..=0xfe0f) && f.glyph(*c).is_none()).collect()
+    d.paras.iter().flat_map(|p| p.runs.iter()).flat_map(|r| r.text.chars().chain(r.style.note.iter().flat_map(|n| n.chars()))).filter(|c| *c != NOTE && !c.is_control() && !matches!(*c as u32, 0x200b..=0x200f | 0xfe00..=0xfe0f) && f.glyph(*c).is_none()).collect()
 }
 
 pub fn write(d: &Document, title: &str) -> Vec<u8> {
@@ -93,7 +93,7 @@ pub fn write(d: &Document, title: &str) -> Vec<u8> {
         let c = content(d, &l, n, &mut used, &mut pics, &mut f, &mut links);
         for r in l.rows.iter().filter(|r| r.page == n && r.line == 0) {
             if let Some(v) = d.paras[r.para].kind.level() && !d.paras[r.para].is_empty() {
-                heads.push((v, d.paras[r.para].text(), page, d.page.h - r.y));
+                heads.push((v, d.paras[r.para].title(), page, d.page.h - r.y));
             }
         }
         f.packed(body, "", c.as_bytes());
@@ -180,6 +180,17 @@ fn content(d: &Document, l: &Layout, n: usize, used: &mut Used, pics: &mut HashM
             links.push((r.x + a, h - r.y - line.h, z - a, line.h, p.runs[i].style.link.clone().unwrap()));
         }
     }
+    for r in l.rules.iter().filter(|r| r.0 == n) {
+        rect(&mut o, r.1, r.2, NOTE_RULE, 0.5, GRID);
+    }
+    for t in l.feet.iter().filter(|t| t.page == n) {
+        let (p, b) = &l.notes[t.note];
+        let line = &b.lines[t.line];
+        for q in &line.pieces {
+            let k = b.looks[q.run];
+            text(&mut o, k.face, k.size, k.color, t.x + q.x, t.y + line.base - rise(k.size, p.runs[q.run].style.raise), &q.text);
+        }
+    }
     for (t, y) in edges(d, n) {
         let face = Face::new(&d.font, false, false);
         let w: f32 = t.chars().map(|c| face.width(c) * EDGE_SIZE).sum();
@@ -193,6 +204,8 @@ fn content(d: &Document, l: &Layout, n: usize, used: &mut Used, pics: &mut HashM
 pub const GRID: Rgb = [0x9A; 3];
 pub const HEAD_FILL: Rgb = [0xEE; 3];
 pub const CODE_FILL: Rgb = [0xF2; 3];
+/// How long the line above the footnotes is.
+pub const NOTE_RULE: f32 = 120.0;
 pub const EDGE_SIZE: f32 = 9.0;
 /// How far raised letters stand above the line.
 pub fn rise(size: f32, raise: i8) -> f32 {
@@ -239,7 +252,7 @@ pub fn stretches(p: &Para, l: &crate::layout::Line, f: impl Fn(&Style) -> bool) 
     let mut out = vec![];
     let mut at = 0;
     // Spaces that hang out at the end have no line under them.
-    let ink = l.pieces.last().map_or(l.from, |p| p.from + p.text.chars().count());
+    let ink = l.pieces.last().map_or(l.from, |p| p.from + p.len);
     for (i, r) in p.runs.iter().enumerate() {
         let n = r.text.chars().count();
         let (a, z) = (at.max(l.from), (at + n).min(ink));
