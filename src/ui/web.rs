@@ -3,7 +3,7 @@
 
 use super::app::App;
 use super::dialogs::Dialog;
-use super::{Gui, gpu};
+use super::Gui;
 use eframe::egui::Context;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -167,7 +167,7 @@ pub fn start() {
                 canvas,
                 eframe::WebOptions::default(),
                 Box::new(|cc| {
-                    app.graphics = cc.wgpu_render_state.as_ref().map(|r| gpu::describe(&r.adapter.get_info())).unwrap_or_default();
+                    app.graphics = "WebGL".into();
                     Ok(Box::new(Gui::new(cc, app)))
                 }),
             )
@@ -176,7 +176,7 @@ pub fn start() {
             Ok(()) => ready(),
             Err(e) => {
                 web_sys::console::error_1(&e);
-                failed("HexaWrite cannot draw here. It needs WebGPU or WebGL 2; turn on hardware acceleration in the browser's settings.");
+                failed("HexaWrite cannot draw here. It needs WebGL; turn on hardware acceleration in the browser's settings.");
             }
         }
     });

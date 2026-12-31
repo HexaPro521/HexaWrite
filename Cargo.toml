@@ -7,7 +7,6 @@ description = "HexaWrite - letters, reports and everything else made of text"
 
 [dependencies]
 hexa-ui = { path = "vendor/hexa-ui" }
-eframe = "0.38.1"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 roxmltree = "0.21"
@@ -17,10 +16,13 @@ ttf-parser = "0.25"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eframe = "0.38.1"
 chrono = "0.4.46"
 rfd = "0.18.0"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# Not wgpu: its WebGL drawing fails in Safari on iPhones. This is also smaller.
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "web_screen_reader"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"

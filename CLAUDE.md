@@ -36,3 +36,4 @@ It is one of the Hexa apps, which look and work alike. `README.md` says what it 
 - The `target` folder holds only build output.
 - The code is public, under 0BSD (`LICENSE`): commit no private data, addresses or keys. After changing a library or font, run
   `python -X utf8 Shared/licence/make.py <App>` in the `Software` folder, which renews `THIRD-PARTY.txt`.
+- On the web, eframe draws with `glow` (see `Cargo.toml`), not wgpu, whose WebGL drawing stays empty in Safari on the iPhone simulator.
