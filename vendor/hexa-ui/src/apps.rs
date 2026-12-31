@@ -32,6 +32,8 @@ pub const GAMES: App = app("HexaGames", "", &[], [0x67E8F9, 0xC026D3, 0xE879F9, 
 pub const GRID: App = app("HexaGrid", "hexagrid", &["hexa"], [0x9BDB2F, 0x15803D, 0x4ADE80, 0x15733A]);
 /// Starts the others. Silver, so that their colours stand out.
 pub const HUB: App = app("HexaHub", "", &[], [0xD4D4D8, 0x3F3F46, 0xD4D4D8, 0x52525B]);
+/// E-mail, a calendar and contacts.
+pub const MAIL: App = app("HexaMail", "", &[], [0xB6C2FF, 0x0F766E, 0xA5B4FC, 0x0F766E]);
 /// Makes apps out of buttons, texts and a little code.
 pub const MAKER: App = app("HexaMaker", "hexamaker", &[], [0x86EFAC, 0x3730A3, 0x86EFAC, 0x3730A3]);
 pub const MUSIC: App = app("HexaMusic", "hexamusic", &["hexa"], [0xF98BC5, 0xBE185D, 0xF472B6, 0xB3165A]);
@@ -44,6 +46,8 @@ pub const PLAY: App = app("HexaPlay", "", &[], [0xFFC977, 0x7C2BD9, 0xFFB77A, 0x
 /// Physics to play with.
 pub const SIM: App = app("HexaSim", "hexasim", &[], [0xF5E663, 0x0E8A5F, 0xD9E45A, 0x4D6B0A]);
 pub const SLIDES: App = app("HexaSlides", "hexaslides", &["hexa"], [0xFDA04B, 0xC81E1E, 0xFB8C4B, 0xB32D12]);
+/// Many small helpers.
+pub const TOOLS: App = app("HexaTools", "", &[], [0xFFD08A, 0x334155, 0xFFC46B, 0x7A4A0A]);
 /// Live television from the internet.
 pub const TV: App = app("HexaTV", "", &[], [0xFF8A7A, 0x1E2A78, 0xFF9E8F, 0x3A3FA8]);
 /// Edits plain text, which has its own file types.
@@ -58,7 +62,7 @@ pub const WRITE: App = app("HexaWrite", "hexawrite", &[], [0xF2D3B3, 0x7A3E1D, 0
 /// Not built from this look, but HexaHub shows it next to the others.
 pub const AI: App = app("HexaAI", "", &[], [0x8FE3FF, 0x2446B8, 0x6AA8FF, 0x2446B8]);
 
-pub const ALL: [&App; 18] = [&CAD, &FORMS, &GAMES, &GRID, &HUB, &MAKER, &MUSIC, &NOTES, &PDF, &PHOTO, &PLAY, &SIM, &SLIDES, &TV, &TYPES, &VIDEO, &VIEW, &WRITE];
+pub const ALL: [&App; 20] = [&CAD, &FORMS, &GAMES, &GRID, &HUB, &MAIL, &MAKER, &MUSIC, &NOTES, &PDF, &PHOTO, &PLAY, &SIM, &SLIDES, &TOOLS, &TV, &TYPES, &VIDEO, &VIEW, &WRITE];
 
 impl App {
     /// Whether an extension names the app's own kind of file, in its current or an earlier form.

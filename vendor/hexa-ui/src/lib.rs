@@ -247,6 +247,12 @@ pub fn primary_sized<'a>(ui: &mut Ui, app: &App, content: impl egui::IntoAtoms<'
     for state in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
         state.fg_stroke.color = Color32::WHITE;
     }
+    let mut content = content.into_atoms();
+    if size.x > 84.0 {
+        // The words of a large button stand in its middle, whatever the layout around it is.
+        content.push_left(egui::Atom::grow());
+        content.push_right(egui::Atom::grow());
+    }
     let r = ui.add(egui::Button::new(content).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(size));
     ui.visuals_mut().widgets = normal;
     // Starts in the middle of the gradient, because white cannot be read on its light end.

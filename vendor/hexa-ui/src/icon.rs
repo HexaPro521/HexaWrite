@@ -46,6 +46,11 @@ fn sign(app: &App, u: f32, v: f32) -> bool {
             let (p, q) = ((u - x).abs(), (v - y).abs());
             p < 0.235 && p * 0.5 + q * 0.866 < 0.235
         }),
+        // An envelope.
+        "HexaMail" => {
+            let flap = -0.34 + (0.52 - p) * 0.72;
+            p < 0.52 && q < 0.38 && (v - flap).abs() > 0.045
+        }
         // Three blocks and a place for the next one.
         "HexaMaker" => {
             let block = |x: f32, y: f32| (u - x).abs() < 0.19 && (v - y).abs() < 0.19;
@@ -69,6 +74,15 @@ fn sign(app: &App, u: f32, v: f32) -> bool {
             let y = v + 0.1;
             let board = p < 0.5 && y.abs() < 0.34 && (p > 0.42 || y.abs() > 0.26);
             board || (p < 0.045 && v > 0.2 && v < 0.5) || (p < 0.24 && (v - 0.48).abs() < 0.04)
+        }
+        // A spanner.
+        "HexaTools" => {
+            let (along, across) = ((u - v) * 0.7071, (u + v) * 0.7071);
+            let jaw = |c: f32, way: f32| {
+                let x = (along - c) * way;
+                x.hypot(across) < 0.235 && !(x > -0.02 && across.abs() < 0.1)
+            };
+            (along.abs() < 0.3 && across.abs() < 0.095) || jaw(0.4, 1.0) || jaw(-0.4, -1.0)
         }
         // A television with two aerials.
         "HexaTV" => {
